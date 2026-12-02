@@ -1194,6 +1194,9 @@ export class PayrollService {
 
     const wb = XLSX.utils.book_new();
     const ws = XLSX.utils.aoa_to_sheet([header, ...rows]);
+    for (const cell of Object.values(ws)) {
+      if (cell?.t === 'n') cell.z = '#,##0';
+    }
     ws['!cols'] = header.map((h) => ({ wch: Math.max(h.length + 2, 14) }));
     XLSX.utils.book_append_sheet(wb, ws, `Salary_${month}_${year}`);
 
@@ -1885,7 +1888,7 @@ export class PayrollService {
     const netPayColumn = includeIfsc ? 'F' : 'E';
     for (let rowNumber = 2; rowNumber <= rows.length + 2; rowNumber += 1) {
       const cell = worksheet[`${netPayColumn}${rowNumber}`];
-      if (cell) cell.z = '₹#,##0.00';
+      if (cell) cell.z = '"₹"#,##0';
     }
     XLSX.utils.book_append_sheet(workbook, worksheet, bankGroup === 'INDUSIND' ? 'IndusInd Bank' : 'Other Banks');
 
