@@ -85,6 +85,15 @@ export default function PayrollPage() {
   const [year, setYear] = useState(currentYear);
   const [summary, setSummary] = useState<PayrollSummary | null>(null);
   const [records, setRecords] = useState<PayrollRecordType[]>([]);
+  const sortedRecords = useMemo(
+    () => [...records].sort((first, second) => {
+      const firstName = first.employeeSnapshot?.employeeName?.trim() || "";
+      const secondName = second.employeeSnapshot?.employeeName?.trim() || "";
+      if (!firstName || !secondName) return Number(!firstName) - Number(!secondName);
+      return firstName.localeCompare(secondName, undefined, { sensitivity: "base" });
+    }),
+    [records],
+  );
   const [runs, setRuns] = useState<PayrollRun[]>([]);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(false);
@@ -140,6 +149,12 @@ export default function PayrollPage() {
 
   const columns = useMemo<Column<PayrollRecordType>[]>(
     () => [
+      {
+        key: "serialNumber",
+        header: "S. No.",
+        width: "72px",
+        render: (_row, rowIndex) => rowIndex + 1,
+      },
       {
         key: "employeeSnapshot",
         header: "Employee",
@@ -512,7 +527,7 @@ export default function PayrollPage() {
                     </SecondaryButton>
                   </Flex>
                 </Flex>
-                <DataTable<PayrollRecordType> columns={columns} data={records} keyField="id" />
+                <DataTable<PayrollRecordType> columns={columns} data={sortedRecords} keyField="id" />
               </Box>
             </SectionCard>
           </TabPanel>

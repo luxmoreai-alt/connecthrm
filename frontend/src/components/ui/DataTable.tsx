@@ -15,7 +15,7 @@ import { useMemo, type ReactNode } from "react";
 export interface Column<T> {
   key: string;
   header: string;
-  render?: (row: T) => ReactNode;
+  render?: (row: T, rowIndex: number) => ReactNode;
   width?: string;
 }
 
@@ -68,7 +68,7 @@ export default function DataTable<T extends Record<string, any>>({
               </Td>
             </Tr>
           ) : (
-            rows.map((row) => (
+            rows.map((row, rowIndex) => (
               <Tr
                 key={String(row[keyField])}
                 _hover={{ bg: "brand.50" }}
@@ -83,7 +83,7 @@ export default function DataTable<T extends Record<string, any>>({
                     borderColor="surface.border"
                     fontWeight="500"
                   >
-                    {col.render ? col.render(row) : String(row[col.key] ?? "")}
+                    {col.render ? col.render(row, rowIndex) : String(row[col.key] ?? "")}
                   </Td>
                 ))}
               </Tr>
