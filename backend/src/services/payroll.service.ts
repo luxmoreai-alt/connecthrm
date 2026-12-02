@@ -1523,9 +1523,37 @@ export class PayrollService {
         .getMany(),
     ]);
 
+    let permissionHours = 0;
+    let permissionCount = 0;
+    const approvedLeaveDaysByDate = new Map<string, number>();
+    for (const leave of approvedLeaves) {
+      const effectiveType = leave.approvedLeaveType || leave.leaveType;
+      if (leave.requestMode === RequestMode.PERMISSION || effectiveType === LeaveType.PERMISSION) {
+        permissionCount += 1;
+        permissionHours += Number(leave.totalHours || 0);
+        continue;
+      }
+
+      const start = leave.startDate || leave.date;
+      const end = leave.endDate || leave.date;
+      if (!start || !end || end < eligibleStartDate || start > endDate) continue;
+
+      const firstDay = start < eligibleStartDate ? eligibleStartDay : Number(start.slice(8, 10));
+      const finalDay = end > endDate ? lastDay : Number(end.slice(8, 10));
+      const isHalfDay = leave.requestMode === RequestMode.HALF_DAY || Number(leave.totalDays) === 0.5;
+      const duration = isHalfDay ? 0.5 : 1;
+      for (let day = firstDay; day <= finalDay; day++) {
+        if (classifyDay(day) !== 'WORKING') continue;
+        const date = `${startDate.slice(0, 8)}${String(day).padStart(2, '0')}`;
+        const existingDuration = approvedLeaveDaysByDate.get(date) ?? 0;
+        approvedLeaveDaysByDate.set(date, Math.max(existingDuration, duration));
+      }
+    }
+
     let presentDays = 0;
     let leaveDays = 0;
-    let lopDays = 0;
+    for (const duration of approvedLeaveDaysByDate.values()) leaveDays += duration;
+    let lopDays = leaveDays;
     let totalWorkedMinutes = 0;
     let totalBreakMinutes = 0;
     let totalLateMinutes = 0;
@@ -1538,12 +1566,16 @@ export class PayrollService {
       totalLateMinutes += Number(attendance.lateMinutes || 0);
       if (attendance.regularized) regularizationCount += 1;
 
+      // Approved leave is already included in LOP for this date.
+      const approvedLeaveDuration = approvedLeaveDaysByDate.get(attendance.date);
+      if (approvedLeaveDuration === 1) continue;
+
       switch (attendance.status) {
         case AttendanceStatus.PRESENT:
         case AttendanceStatus.PERMISSION:
         case AttendanceStatus.REGULARIZED:
         case AttendanceStatus.OVERTIME:
-          presentDays += 1;
+          presentDays += 1 - (approvedLeaveDuration ?? 0);
           break;
         case AttendanceStatus.HALF_DAY:
         case AttendanceStatus.LATE:
@@ -1551,54 +1583,19 @@ export class PayrollService {
         case AttendanceStatus.MISSED_CHECK_IN:
         case AttendanceStatus.MISSING_PUNCH:
           presentDays += 0.5;
-          lopDays += 0.5;
+          lopDays += 0.5 - (approvedLeaveDuration ?? 0);
           break;
         case AttendanceStatus.LOP:
         case AttendanceStatus.ABSENT:
         case AttendanceStatus.NOT_STARTED:
-          lopDays += 1;
+          lopDays += 1 - (approvedLeaveDuration ?? 0);
           break;
         case AttendanceStatus.LEAVE:
-          leaveDays += 1;
+          if (!approvedLeaveDuration) leaveDays += 1;
           break;
         default:
           break;
       }
-    }
-
-    let permissionHours = 0;
-    let permissionCount = 0;
-    const approvedLeaveDates = new Set<string>();
-    for (const leave of approvedLeaves) {
-      const effectiveType = leave.approvedLeaveType || leave.leaveType;
-      if (leave.requestMode === RequestMode.PERMISSION || effectiveType === LeaveType.PERMISSION) {
-        permissionCount += 1;
-        permissionHours += Number(leave.totalHours || 0);
-        continue;
-      }
-
-      const totalDays =
-        Number(leave.totalDays || 0) ||
-        (leave.startDate && leave.endDate
-          ? this.countBusinessDaysInRange(leave.startDate, leave.endDate, holidaySet, weekOffDays, altSatRule)
-          : leave.date
-            ? 1
-            : 0);
-      const coverageStart = leave.startDate || leave.date;
-      const coverageEnd = leave.endDate || leave.date;
-      if (coverageStart && coverageEnd) {
-        const cursor = new Date(`${coverageStart}T00:00:00.000Z`);
-        const last = new Date(`${coverageEnd}T00:00:00.000Z`);
-        while (cursor.getTime() <= last.getTime()) {
-          const coveredDate = cursor.toISOString().slice(0, 10);
-          if (coveredDate >= eligibleStartDate && coveredDate <= endDate) {
-            approvedLeaveDates.add(coveredDate);
-          }
-          cursor.setUTCDate(cursor.getUTCDate() + 1);
-        }
-      }
-      if (effectiveType === LeaveType.LOP) lopDays += totalDays;
-      else leaveDays += totalDays;
     }
 
     // Calendar views synthesize past, unpunched working days as LOP even when
@@ -1612,7 +1609,7 @@ export class PayrollService {
     for (let d = eligibleStartDay; d <= lastDay; d += 1) {
       const date = `${year}-${String(month).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
       if (date > today || classifyDay(d) !== 'WORKING') continue;
-      if (!attendanceByDate.has(date) && !approvedLeaveDates.has(date)) {
+      if (!attendanceByDate.has(date) && !approvedLeaveDaysByDate.has(date)) {
         lopDays += 1;
       }
     }
@@ -2027,58 +2024,6 @@ export class PayrollService {
         })
         .reduce((sum, component) => sum + Number(component.amount || 0), 0),
     );
-  }
-
-  private countBusinessDaysInRange(
-    startDate: string,
-    endDate: string,
-    holidaySet: Set<string>,
-    weekOffDays: string[],
-    altSatRule: AlternateSaturdayRule,
-  ): number {
-    const start = new Date(startDate);
-    const end = new Date(endDate);
-    if (isNaN(start.getTime()) || isNaN(end.getTime()) || start > end) return 0;
-    const DAY_NAMES = [
-      'SUNDAY',
-      'MONDAY',
-      'TUESDAY',
-      'WEDNESDAY',
-      'THURSDAY',
-      'FRIDAY',
-      'SATURDAY',
-    ];
-    let count = 0;
-    for (let date = new Date(start); date <= end; date.setDate(date.getDate() + 1)) {
-      const dateStr = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(
-        2,
-        '0',
-      )}-${String(date.getDate()).padStart(2, '0')}`;
-      if (holidaySet.has(dateStr)) continue;
-      const dayOfWeek = date.getDay();
-      const dayName = DAY_NAMES[dayOfWeek];
-      if (dayName !== 'SATURDAY' && weekOffDays.includes(dayName)) continue;
-      if (dayName === 'SATURDAY') {
-        if (weekOffDays.includes('SATURDAY')) continue;
-        if (altSatRule !== AlternateSaturdayRule.NONE) {
-          const saturdayNum = Math.ceil(date.getDate() / 7);
-          if (
-            altSatRule === AlternateSaturdayRule.SECOND_FOURTH &&
-            (saturdayNum === 2 || saturdayNum === 4)
-          ) {
-            continue;
-          }
-          if (
-            altSatRule === AlternateSaturdayRule.FIRST_THIRD &&
-            (saturdayNum === 1 || saturdayNum === 3)
-          ) {
-            continue;
-          }
-        }
-      }
-      count++;
-    }
-    return count;
   }
 
   private async buildAttendanceReport(
