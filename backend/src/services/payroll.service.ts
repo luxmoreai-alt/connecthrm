@@ -1229,12 +1229,15 @@ export class PayrollService {
     const salaryByUser = new Map(salaryDetails.map((details) => [details.userId, details]));
     const headers = [
       'EMPLOYEE NAME', 'SALARY WAGES', 'DATE OF JOINING', 'DATE OF BIRTH',
-      'PAN NUMBER', 'AADHAR NUMBER', 'UAN NUMBER',
+      'PAN NUMBER', 'AADHAR NUMBER', 'UAN NUMBER', 'EMPLOYEE PF', 'EMPLOYER PF',
     ];
     const rows = records.map((record) => {
       const snapshot = record.employeeSnapshot || {};
       const personal = personalByUser.get(record.employeeId);
       const salary = salaryByUser.get(record.employeeId);
+      const employeeDeductions = (record.deductions || []).filter(
+        ({ name }) => !/employer|voluntary|\bvpf\b/i.test(name),
+      );
       return [
         String(snapshot.employeeName || ''),
         Number(record.grossEarnings),
@@ -1243,6 +1246,8 @@ export class PayrollService {
         personal?.panNumber || salary?.panNumber || '',
         personal?.aadhaarNumber || '',
         String(snapshot.uan || salary?.uanNumber || ''),
+        this.findDeduction(employeeDeductions, ['pf', 'provident fund']),
+        Number(snapshot.pfEmployerContribution) || 0,
       ];
     });
     const sheet = XLSX.utils.aoa_to_sheet([headers, ...rows]);
