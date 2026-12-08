@@ -1,9 +1,11 @@
 import fs from 'fs';
 import * as XLSX from 'xlsx';
+import { In } from 'typeorm';
 import { AppDataSource } from '../config/database';
 import { User, UserRole } from '../entities/User.entity';
 import { EmployeeProfile } from '../entities/EmployeeProfile.entity';
 import { SalaryDetails } from '../entities/SalaryDetails.entity';
+import { PersonalDetails } from '../entities/PersonalDetails.entity';
 import { EmployeeSalaryStructure } from '../entities/EmployeeSalaryStructure.entity';
 import { Attendance, AttendanceStatus } from '../entities/Attendance.entity';
 import {
@@ -1203,6 +1205,53 @@ export class PayrollService {
     return {
       fileName: `salary_report_${year}_${String(month).padStart(2, '0')}.xlsx`,
       buffer: XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer,
+    };
+  }
+
+  async exportPfReport(
+    month: number,
+    year: number,
+  ): Promise<{ fileName: string; buffer: Buffer }> {
+    const records = (await this.repo.findRecords({ month, year }))
+      .filter(({ status }) => status === PayrollRecordStatus.GENERATED || status === PayrollRecordStatus.EMAILED);
+    const userIds = In([...new Set(records.map(({ employeeId }) => employeeId))]);
+    const [personalDetails, salaryDetails] = await Promise.all([
+      AppDataSource.getRepository(PersonalDetails).find({
+        where: { userId: userIds },
+        select: ['userId', 'dateOfBirth', 'panNumber', 'aadhaarNumber'],
+      }),
+      AppDataSource.getRepository(SalaryDetails).find({
+        where: { userId: userIds },
+        select: ['userId', 'panNumber', 'uanNumber'],
+      }),
+    ]);
+    const personalByUser = new Map(personalDetails.map((details) => [details.userId, details]));
+    const salaryByUser = new Map(salaryDetails.map((details) => [details.userId, details]));
+    const headers = [
+      'EMPLOYEE NAME', 'SALARY WAGES', 'DATE OF JOINING', 'DATE OF BIRTH',
+      'PAN NUMBER', 'AADHAR NUMBER', 'UAN NUMBER',
+    ];
+    const rows = records.map((record) => {
+      const snapshot = record.employeeSnapshot || {};
+      const personal = personalByUser.get(record.employeeId);
+      const salary = salaryByUser.get(record.employeeId);
+      return [
+        String(snapshot.employeeName || ''),
+        Number(record.grossEarnings),
+        String(snapshot.dateOfJoining || ''),
+        personal?.dateOfBirth || '',
+        personal?.panNumber || salary?.panNumber || '',
+        personal?.aadhaarNumber || '',
+        String(snapshot.uan || salary?.uanNumber || ''),
+      ];
+    });
+    const sheet = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+    sheet['!cols'] = [{ wch: 30 }, ...headers.slice(1).map((header) => ({ wch: header.length + 4 }))];
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, sheet, 'PF');
+    return {
+      fileName: `pf_report_${year}_${String(month).padStart(2, '0')}.xlsx`,
+      buffer: XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' }) as Buffer,
     };
   }
 

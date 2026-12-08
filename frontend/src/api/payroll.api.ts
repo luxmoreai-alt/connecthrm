@@ -254,6 +254,12 @@ export const payrollApi = {
       `salary_report_${params.year}_${String(params.month).padStart(2, "0")}.xlsx`,
     ),
 
+  downloadPfReport: (params: { month: number; year: number }) =>
+    api.downloadBlob(
+      `${BASE}/reports/pf?month=${params.month}&year=${params.year}`,
+      `pf_report_${params.year}_${String(params.month).padStart(2, "0")}.xlsx`,
+    ),
+
   downloadSalaryPdfReport: (params: { month: number; year: number }) =>
     api.downloadBlob(
       `${BASE}/reports/salary/pdf?month=${params.month}&year=${params.year}`,

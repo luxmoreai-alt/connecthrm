@@ -141,7 +141,7 @@ export default function PayrollPage() {
   const [deleteTarget, setDeleteTarget] = useState<PayrollRecordType | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deletingAll, setDeletingAll] = useState(false);
-  const [exporting, setExporting] = useState<"excel" | "pdf" | "indusind" | "otherBanks" | "indusindExcel" | "otherBanksExcel" | null>(null);
+  const [exporting, setExporting] = useState<"excel" | "pdf" | "pf" | "indusind" | "otherBanks" | "indusindExcel" | "otherBanksExcel" | null>(null);
   const deleteDisclosure = useDisclosure();
   const deleteAllDisclosure = useDisclosure();
   const cancelDeleteRef = useRef<HTMLButtonElement>(null);
@@ -363,10 +363,11 @@ export default function PayrollPage() {
     }
   };
 
-  const handleExport = async (format: "excel" | "pdf") => {
+  const handleExport = async (format: "excel" | "pdf" | "pf") => {
     setExporting(format);
     try {
       if (format === "excel") await payrollApi.downloadSalaryReport({ month, year });
+      else if (format === "pf") await payrollApi.downloadPfReport({ month, year });
       else await payrollApi.downloadSalaryPdfReport({ month, year });
     } catch (err: any) {
       toast({ title: "Export failed", description: err.message, status: "error", duration: 3500, isClosable: true });
@@ -469,6 +470,15 @@ export default function PayrollPage() {
                       onClick={() => { void handleExport("excel"); }}
                     >
                       Export Excel
+                    </SecondaryButton>
+                    <SecondaryButton
+                      size="sm"
+                      leftIcon={<FileSpreadsheet size={15} />}
+                      isLoading={exporting === "pf"}
+                      isDisabled={Boolean(exporting) || !(summary && summary.generated + summary.emailed > 0)}
+                      onClick={() => { void handleExport("pf"); }}
+                    >
+                      Download PF Excel
                     </SecondaryButton>
                     <SecondaryButton
                       size="sm"

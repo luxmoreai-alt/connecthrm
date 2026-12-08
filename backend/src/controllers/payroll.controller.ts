@@ -253,6 +253,19 @@ export class PayrollController {
     res.send(result.buffer);
   }
 
+  static async pfReport(req: Request, res: Response): Promise<void> {
+    const parsed = salaryReportSchema.safeParse(req.query);
+    if (!parsed.success) {
+      throw ApiError.badRequest('A valid payroll month and year are required', 'VALIDATION_ERROR');
+    }
+    const { month, year } = parsed.data;
+    const { fileName, buffer } = await payrollService.exportPfReport(month, year);
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(buffer);
+  }
+
   static async salaryPdfReport(req: Request, res: Response): Promise<void> {
     const parsed = salaryReportSchema.safeParse(req.query);
     if (!parsed.success) {

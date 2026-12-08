@@ -48,6 +48,7 @@ router.get('/template', roleMiddleware('ADMIN'), asyncHandler(PayrollController.
 router.get('/sample-payslip', roleMiddleware('ADMIN'), asyncHandler(PayrollController.downloadSamplePayslip));
 router.get('/reports/attendance', roleMiddleware('ADMIN'), asyncHandler(PayrollController.attendanceReport));
 router.get('/reports/salary', roleMiddleware('ADMIN'), asyncHandler(PayrollController.salaryReport));
+router.get('/reports/pf', roleMiddleware('ADMIN'), asyncHandler(PayrollController.pfReport));
 router.get('/reports/salary/pdf', roleMiddleware('ADMIN'), asyncHandler(PayrollController.salaryPdfReport));
 router.get('/reports/salary/bank-pdf', roleMiddleware('ADMIN'), asyncHandler(PayrollController.bankSalaryStatement));
 router.get('/reports/salary/bank-pdf/:bankGroup', roleMiddleware('ADMIN'), asyncHandler(PayrollController.bankSalaryStatement));
